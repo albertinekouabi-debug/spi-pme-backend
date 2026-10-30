@@ -1,4 +1,4 @@
-# SPI-PME — Backend Django (Phase 4 complète : 10 modules)
+# SPI-PME — Backend Django (accounts, core, registry, resources, treasury, tasks, alerts, audit, imports, analytics, intelligence)
 
 Pile : Django 5.x/6.x + Django REST Framework + Simple JWT + PostgreSQL
 (conforme au cahier des charges v2.1, §7-§8).
@@ -24,7 +24,8 @@ Import de fichiers : 5 Mo max, 10 000 lignes max, formats `.csv` et `.xlsx` uniq
 
 - `python manage.py check` : OK
 - Migrations générées sans erreur (10 apps)
-- **188 tests automatisés, tous passants** (PostgreSQL 16, Django 5.1), aucune régression à chaque étape
+- **Suite `pytest` complète** : exécuter `pytest -q` (le nombre de tests est celui affiché par pytest, volontairement
+  non recopié ici pour ne plus diverger ; voir VERIFICATION.md). Django 5.2 LTS requis depuis l'audit du 25/10/2026
   (règle appliquée systématiquement depuis le milieu du projet)
 - `seed_rbac` et `seed_parametres_conformite` idempotents
 

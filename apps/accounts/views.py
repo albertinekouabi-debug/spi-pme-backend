@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework import generics, status, viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,6 +20,7 @@ from .models import (
     TokenVerificationEmail,
     Utilisateur,
 )
+from . import verrouillage
 from .permissions import EstAdministrateur, HasRolePermission
 from .serializers import (
     ChangerMotDePasseSerializer,
@@ -34,12 +35,14 @@ from .serializers import (
     UtilisateurCreationSerializer,
     UtilisateurSerializer,
 )
-from .services import envoyer_email_reinitialisation, envoyer_email_verification
+from .services import envoyer_email_reinitialisation, envoyer_email_verification, revoquer_sessions
 
 
 def _adresse_ip(request):
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    return xff.split(",")[0].strip() if xff else request.META.get("REMOTE_ADDR")
+    """IP du client, déterminée comme le throttling DRF (même règle NUM_PROXIES) : un en-tête
+    X-Forwarded-For fourni par le client ne peut plus falsifier ni l'audit ni la limitation de débit."""
+    from rest_framework.throttling import BaseThrottle
+    return BaseThrottle().get_ident(request)
 
 
 class LoginView(generics.GenericAPIView):
@@ -57,11 +60,15 @@ class LoginView(generics.GenericAPIView):
 
     def post(self, request, *args, **kwargs):
         identifiant = request.data.get("identifiant", "")
+        if verrouillage.est_verrouille(identifiant):
+            raise Throttled(wait=verrouillage.DUREE_VERROUILLAGE_S,
+                            detail="Trop d'échecs de connexion pour ce compte. Réessayez dans quelques minutes.")
         serializer = self.get_serializer(data=request.data)
 
         try:
             serializer.is_valid(raise_exception=True)
         except ValidationError:
+            verrouillage.enregistrer_echec(identifiant)
             TentativeConnexion.objects.create(
                 identifiant=identifiant,
                 utilisateur=getattr(serializer, "user", None),
@@ -78,6 +85,7 @@ class LoginView(generics.GenericAPIView):
             raise
 
         user = serializer.user
+        verrouillage.reinitialiser(identifiant)
         TentativeConnexion.objects.create(
             identifiant=identifiant,
             utilisateur=user,
@@ -242,10 +250,9 @@ class ConfirmerReinitialisationMotDePasseView(APIView):
     POST /api/v1/auth/password-reset/confirm — endpoint PUBLIC.
     Body : {"token": "...", "nouveau_mot_de_passe": "..."}
 
-    Invalide toutes les sessions existantes de l'utilisateur (JWT SimpleJWT
-    n'a pas de révocation native : on force un changement du mot de passe,
-    qui est vérifié à chaque connexion, et on journalise l'événement pour
-    permettre à un administrateur de surveiller les révocations forcées).
+    Révoque toutes les sessions existantes de l'utilisateur : chaque refresh token en
+    cours est placé en liste noire (`services.revoquer_sessions`). Un access token déjà émis
+    reste utilisable jusqu'à son expiration (ACCESS_TOKEN_LIFETIME = 15 min).
     """
 
     permission_classes = [AllowAny]
@@ -272,6 +279,7 @@ class ConfirmerReinitialisationMotDePasseView(APIView):
         user = enregistrement.utilisateur
         user.set_password(serializer.validated_data["nouveau_mot_de_passe"])
         user.save(update_fields=["password"])
+        revoquer_sessions(user)
         enregistrement.utilise_le = timezone.now()
         enregistrement.save(update_fields=["utilise_le"])
 
@@ -319,6 +327,7 @@ class ChangerMotDePasseView(APIView):
 
         user.set_password(serializer.validated_data["nouveau_mot_de_passe"])
         user.save(update_fields=["password"])
+        revoquer_sessions(user)  # tous les refresh tokens existants (dont celui de l'appareil courant) sont révoqués
 
         from apps.audit.services import enregistrer
         enregistrer(action="changement_mot_de_passe", module="accounts", auteur=user, cible=user)

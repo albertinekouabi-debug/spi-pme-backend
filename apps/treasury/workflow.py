@@ -23,6 +23,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.audit.services import enregistrer
+from apps.core.fuseau import jour_local
 
 from .models import DemandeReouverture, Facture, Transaction
 
@@ -50,7 +51,7 @@ def _auditer(action, utilisateur, cible, *, ancien=None, nouveau=None, motif="",
 
 def periode_close(secteur, date) -> bool:
     cloture = secteur.date_cloture
-    return cloture is not None and (date.date() if hasattr(date, "date") else date) <= cloture
+    return cloture is not None and jour_local(date) <= cloture
 
 
 def assurer_periode_ouverte(secteur, date):

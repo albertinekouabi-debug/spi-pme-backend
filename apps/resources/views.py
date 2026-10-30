@@ -8,6 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from apps.core.audit_mixin import AuditeCrudMixin
 from apps.core.concurrence import ConcurrenceOptimisteMixin
 from apps.core.idempotence import IdempotentCreateMixin
 from apps.accounts.permissions import HasRolePermission
@@ -16,7 +17,7 @@ from .models import Ressource
 from .serializers import RessourceSerializer
 
 
-class RessourceViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
+class RessourceViewSet(AuditeCrudMixin, IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
     """
     /api/v1/resources
 
@@ -27,6 +28,9 @@ class RessourceViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewset
     Même périmètre RBAC sectoriel que le Registre (§3.2).
     """
 
+    audit_module = "resources"
+    audit_nom = "ressource"
+    audit_champs = ("type", "nom", "unite", "valeur_unitaire", "niveau_actuel", "seuil_critique", "seuil_alerte", "statut", "emplacement", "entite", "secteur")
     serializer_class = RessourceSerializer
     permission_classes = [HasRolePermission]
     required_permissions = {

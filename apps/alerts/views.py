@@ -60,26 +60,16 @@ class AlertePermission(BasePermission):
         ).exists()
 
 
+from apps.core.perimetre import secteurs_autorises
+
+
 def _secteur_ids_accessibles(user):
     """Détermine les secteurs autorisés; refuse par défaut si aucun n'est connu."""
     if getattr(user, "is_superuser", False):
         return None  # None signifie sans restriction pour un superutilisateur.
-
-    ids = set()
-    principal_id = getattr(user, "secteur_principal_id", None)
-    if principal_id:
-        ids.add(principal_id)
-
-    # Prend aussi en charge les éventuelles relations multi-secteurs, sans exiger
-    # qu'elles existent dans toutes les variantes du modèle Utilisateur.
-    for attribute in ("secteurs", "secteurs_accessibles", "secteurs_autorises"):
-        try:
-            relation = getattr(user, attribute, None)
-            if relation is not None and hasattr(relation, "values_list"):
-                ids.update(relation.values_list("pk", flat=True))
-        except (AttributeError, TypeError, ValueError):
-            continue
-    return ids
+    # Même règle que tous les autres modules (core.perimetre) : l'Administrateur n'est pas restreint,
+    # les autres voient leur secteur principal + leurs secteurs secondaires (audit du 25/10/2026, S9).
+    return secteurs_autorises(user)
 
 
 def _alertes_accessibles(user):

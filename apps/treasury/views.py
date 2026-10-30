@@ -9,6 +9,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.core.audit_mixin import AuditeCrudMixin
 from apps.core.concurrence import ConcurrenceOptimisteMixin
 from apps.core.idempotence import IdempotentCreateMixin, idempotente
 from apps.accounts.permissions import HasRolePermission
@@ -51,7 +52,7 @@ def _request_id(request):
     return request.headers.get("X-Request-ID") or None
 
 
-class TransactionViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
+class TransactionViewSet(AuditeCrudMixin, IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
     """
     /api/v1/transactions
 
@@ -66,6 +67,10 @@ class TransactionViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, views
       exception  → POST /reouvrir (permission treasury.reopen + motif, journalisé).
     """
 
+    audit_module = "treasury"
+    audit_nom = "transaction"
+    audit_champs = ("type", "reference", "montant", "quantite", "devise", "mode_paiement", "statut",
+                    "date_transaction", "entite", "ressource", "secteur", "origine")
     http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
     serializer_class = TransactionSerializer
     permission_classes = [HasRolePermission]
@@ -247,7 +252,7 @@ class TransactionViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, views
         return Response(points)
 
 
-class FactureViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
+class FactureViewSet(AuditeCrudMixin, IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
     """
     /api/v1/invoices — FR-TRE-02 : suivi des factures et relances.
 
@@ -257,6 +262,9 @@ class FactureViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.
     DELETE.
     """
 
+    audit_module = "treasury"
+    audit_nom = "facture"
+    audit_champs = ("numero", "montant", "taux_tva", "statut", "date_echeance", "entite", "transaction", "secteur")
     http_method_names = ["get", "post", "put", "patch", "head", "options"]  # pas de "delete"
     serializer_class = FactureSerializer
     permission_classes = [HasRolePermission]

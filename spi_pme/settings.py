@@ -122,6 +122,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "fr-fr"
+DEVISE_PAR_DEFAUT = os.environ.get("DJANGO_DEVISE", "XAF")  # franc CFA CEMAC ; XOF = zone UEMOA (voir apps/core/devise.py)
+FUSEAU_METIER = os.environ.get("DJANGO_FUSEAU_METIER", "Africa/Brazzaville")  # fuseau des notions « jour » / « période clôturée »
 TIME_ZONE = "UTC"  # dates stockées en UTC, converties en Afrique/Brazzaville côté client (Android)
 USE_I18N = True
 USE_TZ = True
@@ -150,7 +152,25 @@ REST_FRAMEWORK = {
         "analytics": "60/min",
     },
     "EXCEPTION_HANDLER": "apps.core.exceptions.spi_pme_exception_handler",  # format d'erreur homogène (§14.1)
+    # Nombre de proxys de confiance devant l'application (0 = aucun : seule REMOTE_ADDR est utilisée).
+    # SANS cette valeur, DRF utiliserait l'en-tête X-Forwarded-For complet fourni par le client comme
+    # identifiant de throttling, ce qui permet de contourner la limitation de débit (audit du 25/10/2026).
+    # En production derrière un reverse-proxy unique : DJANGO_NUM_PROXIES=1.
+    "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "0")),
 }
+
+# ----------------------------------------------------------------------------
+# Cache (limitation de débit, verrouillage de comptes)
+# ----------------------------------------------------------------------------
+# Cache local par processus par défaut (suffisant en développement et en test). En production avec
+# plusieurs processus, définir REDIS_URL (paquet `redis` requis) pour partager les compteurs.
+if os.environ.get("REDIS_URL"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": os.environ["REDIS_URL"],
+        }
+    }
 
 # ----------------------------------------------------------------------------
 # Simple JWT (§8.3, §13.2)
@@ -216,3 +236,4 @@ if not DEBUG:
 REOUVERTURE_DOUBLE_VALIDATION = os.environ.get("REOUVERTURE_DOUBLE_VALIDATION", "True") == "True"
 
 EXIGER_PRECONDITION_MODIFICATION = os.environ.get("EXIGER_PRECONDITION_MODIFICATION", "False") == "True"
+from .logging_config import LOGGING  # noqa: E402,F401

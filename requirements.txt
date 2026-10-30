@@ -1,10 +1,16 @@
-Django>=5.0,<5.2
+# Django 5.2 LTS : support de sécurité jusqu'en avril 2028. Django 5.1 est en fin de vie depuis fin 2025 et
+# l'ancienne borne "<5.2" empêchait cette mise à jour (audit du 25/10/2026, N1). À valider par `pytest` (voir VERIFICATION.md).
+Django>=5.2,<5.3
 djangorestframework>=3.15
 djangorestframework-simplejwt>=5.3
 django-filter>=24.2
 drf-spectacular>=0.27
 psycopg2-binary>=2.9
 python-dotenv>=1.0
+
+# Production (serveur WSGI) et cache partagé optionnel (variable REDIS_URL : compteurs de throttling / verrouillage)
+gunicorn>=22.0
+redis>=5.0
 
 # Tests
 pytest>=8.0

@@ -1,0 +1,9 @@
+# Fins de ligne : NE PAS imposer eol=lf tant que des fichiers sont stockés en CRLF dans l'historique
+# (sinon Git voit chaque ligne de ces fichiers comme modifiée). Une renormalisation globale se fait dans un
+# commit dédié (git add --renormalize .), jamais en même temps qu'un correctif.
+* text=auto
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.apk binary

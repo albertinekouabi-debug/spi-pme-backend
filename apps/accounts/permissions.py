@@ -40,7 +40,17 @@ class HasRolePermission(BasePermission):
         if isinstance(required_map, (list, tuple)):
             codes_requis = required_map
         else:
-            codes_requis = required_map.get(request.method, required_map.get("DEFAULT", []))
+            methode = request.method
+            if methode in ("HEAD", "OPTIONS") and methode not in required_map:
+                methode = "GET"  # lecture : mêmes droits que GET
+            if methode not in required_map and "DEFAULT" not in required_map:
+                # Méthode absente du mapping : accès REFUSÉ (fail-closed). Avant ce correctif, une méthode
+                # oubliée donnait la liste vide de permissions, donc l'accès à tout utilisateur connecté
+                # (audit du 25/10/2026, S4). Exception : si la vue n'a aucun gestionnaire pour cette méthode,
+                # on laisse DRF répondre 405 plutôt que 403.
+                nom = request.method.lower()
+                return nom not in getattr(view, "http_method_names", [nom]) or not hasattr(view, nom)
+            codes_requis = required_map.get(methode, required_map.get("DEFAULT", []))
 
         return request.user.a_les_permissions(list(codes_requis))
 

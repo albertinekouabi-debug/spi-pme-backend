@@ -3,6 +3,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.core.audit_mixin import AuditeCrudMixin
 from apps.core.concurrence import ConcurrenceOptimisteMixin
 from apps.core.idempotence import IdempotentCreateMixin
 from apps.accounts.permissions import HasRolePermission
@@ -11,7 +12,7 @@ from .models import Entite
 from .serializers import EntiteSerializer
 
 
-class EntiteViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
+class EntiteViewSet(AuditeCrudMixin, IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
     """
     /api/v1/entities
 
@@ -24,6 +25,9 @@ class EntiteViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.M
     (secteur_principal + secteurs secondaires).
     """
 
+    audit_module = "registry"
+    audit_nom = "entite"
+    audit_champs = ("type", "nom", "statut", "ville", "pays", "numero_rccm", "numero_fiscal", "secteur")
     serializer_class = EntiteSerializer
     permission_classes = [HasRolePermission]
     required_permissions = {

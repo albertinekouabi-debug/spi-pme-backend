@@ -11,8 +11,12 @@ Une couche LLM pourra ensuite REFORMULER ces réponses structurées, sans jamais
 """
 import unicodedata
 
+from apps.core.devise import devise_par_defaut
+
 from . import insights as moteur_insights
 from . import kpi as moteur_kpi
+
+DEVISE = devise_par_defaut()
 
 QUESTIONS_SUPPORTEES = [
     "Quelle est la situation actuelle de mon entreprise ?",
@@ -91,7 +95,7 @@ def repondre(question, secteur, aujourdhui):
     if net["statut"] != "ok":
         reponse = "Information insuffisante : aucune transaction validée sur les 30 derniers jours."
     else:
-        reponse = (f"Sur 30 jours : entrées {ent['valeur']} XOF, sorties {sor['valeur']} XOF, flux net {net['valeur']} XOF. "
-                   f"Créances en retard : {kpis['creances_en_retard']['valeur'] or 0} XOF. "
+        reponse = (f"Sur 30 jours : entrées {ent['valeur']} {DEVISE}, sorties {sor['valeur']} {DEVISE}, flux net {net['valeur']} {DEVISE}. "
+                   f"Créances en retard : {kpis['creances_en_retard']['valeur'] or 0} {DEVISE}. "
                    f"Ressources critiques : {kpis['ressources_critiques']['nb']}.")
     return {**base, "statut": "ok", "reponse": reponse, "donnees": {"kpis": kpis, "insights": [i for i in insights if i["niveau"] != "info"]}}

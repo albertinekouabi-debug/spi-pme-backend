@@ -16,4 +16,12 @@ staticfiles/
 # Sauvegardes locales (ne jamais versionner)
 *.bak
 *.bak_*
+*.bak-*
 *.orig
+
+# Journaux et sorties de tests locales
+*.log
+.coverage
+htmlcov/
+# Patchs locaux : ne jamais les versionner
+*.patch

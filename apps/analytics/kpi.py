@@ -9,9 +9,12 @@ from decimal import Decimal
 from django.db.models import Count, DecimalField, F, Max, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 
+from apps.core.devise import devise_par_defaut
 from apps.registry.models import Entite
 from apps.resources.models import Ressource
 from apps.treasury.models import Facture, Transaction
+
+DEVISE = devise_par_defaut()  # XAF par défaut (audit M1) ; voir apps/core/devise.py
 
 FENETRE_JOURS = 30
 MIN_ELEMENTS_VARIATION = 5   # sous ce nombre de transactions, une variation en % n'a pas de sens
@@ -80,17 +83,17 @@ def calculer_kpis(secteur, aujourdhui):
         tous.filter(type="sortie").aggregate(t=Sum("montant"))["t"] or Decimal("0"))
 
     return {
-        "entrees_30j": _mesure(ent, "XOF", n_ent, "Somme des entrées validées (contre-écritures incluses) sur 30 jours.", p_cur),
-        "sorties_30j": _mesure(sor, "XOF", n_sor, "Somme des sorties validées (contre-écritures incluses) sur 30 jours.", p_cur),
-        "flux_net_30j": _mesure(ent - sor, "XOF", n_ent + n_sor, "Entrées − sorties sur 30 jours.", p_cur),
+        "entrees_30j": _mesure(ent, DEVISE, n_ent, "Somme des entrées validées (contre-écritures incluses) sur 30 jours.", p_cur),
+        "sorties_30j": _mesure(sor, DEVISE, n_sor, "Somme des sorties validées (contre-écritures incluses) sur 30 jours.", p_cur),
+        "flux_net_30j": _mesure(ent - sor, DEVISE, n_ent + n_sor, "Entrées − sorties sur 30 jours.", p_cur),
         "variation_entrees_pct": variation_pct(ent, ent_p, n_ent, n_ent_p),
         "variation_sorties_pct": variation_pct(sor, sor_p, n_sor, n_sor_p),
         "periode_precedente": p_prec,
-        "solde_cumule": _mesure(solde, "XOF", tous.count(),
+        "solde_cumule": _mesure(solde, DEVISE, tous.count(),
                                 "Entrées − sorties validées depuis l'origine. N'est PAS un solde bancaire."),
-        "creances_ouvertes": _mesure(total_ouvert, "XOF", len(ouvertes),
+        "creances_ouvertes": _mesure(total_ouvert, DEVISE, len(ouvertes),
                                      "Factures émises/impayées/relancées, nettes des avoirs."),
-        "creances_en_retard": _mesure(total_retard, "XOF", len(en_retard), "Part des créances ouvertes dont l'échéance est dépassée."),
+        "creances_en_retard": _mesure(total_retard, DEVISE, len(en_retard), "Part des créances ouvertes dont l'échéance est dépassée."),
         "taux_creances_en_retard_pct": None if not total_ouvert else round(float(total_retard / total_ouvert * 100), 1),
         "ressources_critiques": {"nb": ressources.filter(statut="critique").count(), "definition": "Ressources au statut « critique »."},
         "ressources_a_surveiller": {"nb": ressources.filter(statut="a_surveiller").count(), "definition": "Ressources au statut « à surveiller »."},

@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db import transaction as db_transaction
 
+from apps.core.devise import devise_par_defaut
 from apps.core.models import Secteur, Versionne
 from apps.registry.models import Entite
 from apps.resources.models import Ressource
@@ -41,7 +42,7 @@ class Transaction(Versionne):
     montant = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     # Pour un mouvement_stock : signé (positif = réapprovisionnement, négatif = consommation/vente).
     quantite = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
-    devise = models.CharField(max_length=10, default="XOF")
+    devise = models.CharField(max_length=10, default=devise_par_defaut)
 
     MODES_PAIEMENT = [
         ("especes", "Espèces"),
@@ -56,8 +57,10 @@ class Transaction(Versionne):
     # DeclarationConformite ci-dessous) des autres moyens de paiement.
     mode_paiement = models.CharField(max_length=20, choices=MODES_PAIEMENT, blank=True)
 
-    entite = models.ForeignKey(Entite, on_delete=models.SET_NULL, null=True, blank=True, related_name="transactions")
-    ressource = models.ForeignKey(Ressource, on_delete=models.SET_NULL, null=True, blank=True, related_name="transactions")
+    # PROTECT (et non SET_NULL) : supprimer une entité/ressource ne doit jamais délier silencieusement des
+    # écritures validées de leur référence (audit du 25/10/2026, défaut S3). La suppression est refusée (HTTP 409).
+    entite = models.ForeignKey(Entite, on_delete=models.PROTECT, null=True, blank=True, related_name="transactions")
+    ressource = models.ForeignKey(Ressource, on_delete=models.PROTECT, null=True, blank=True, related_name="transactions")
     secteur = models.ForeignKey(Secteur, on_delete=models.PROTECT, related_name="transactions")
     auteur = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="transactions"

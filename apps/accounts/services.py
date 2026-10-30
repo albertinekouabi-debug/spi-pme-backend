@@ -49,3 +49,18 @@ def envoyer_email_reinitialisation(utilisateur, token_brut: str) -> None:
         recipient_list=[utilisateur.email],
         fail_silently=False,
     )
+
+
+def revoquer_sessions(utilisateur) -> int:
+    """Place en liste noire tous les refresh tokens encore actifs de l'utilisateur.
+
+    À appeler après tout changement ou réinitialisation de mot de passe, ou désactivation de compte.
+    Retourne le nombre de jetons nouvellement révoqués.
+    """
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+    revoques = 0
+    for jeton in OutstandingToken.objects.filter(user=utilisateur):
+        _, cree = BlacklistedToken.objects.get_or_create(token=jeton)
+        revoques += int(cree)
+    return revoques

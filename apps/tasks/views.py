@@ -4,6 +4,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from apps.core.audit_mixin import AuditeCrudMixin
 from apps.core.concurrence import ConcurrenceOptimisteMixin
 from apps.core.idempotence import IdempotentCreateMixin
 from apps.accounts.permissions import HasRolePermission
@@ -21,7 +22,7 @@ def _perimetre_secteurs(user):
     return secteurs
 
 
-class TacheViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
+class TacheViewSet(AuditeCrudMixin, IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.ModelViewSet):
     """
     /api/v1/tasks
 
@@ -30,6 +31,9 @@ class TacheViewSet(IdempotentCreateMixin, ConcurrenceOptimisteMixin, viewsets.Mo
     FR-TSK-03 : tâches "en retard" = non terminées + échéance dépassée.
     """
 
+    audit_module = "tasks"
+    audit_nom = "tache"
+    audit_champs = ("titre", "categorie", "priorite", "statut", "lieu", "assignee", "echeance", "secteur")
     serializer_class = TacheSerializer
     permission_classes = [HasRolePermission]
     required_permissions = {

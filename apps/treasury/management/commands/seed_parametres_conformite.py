@@ -18,6 +18,7 @@ ParametreSysteme) si la réglementation a changé depuis.
 """
 from django.core.management.base import BaseCommand
 
+from apps.core.devise import devise_par_defaut
 from apps.core.models import ParametreSysteme
 from apps.treasury.compliance import CLE_SEUIL_ESPECES
 
@@ -36,7 +37,7 @@ class Command(BaseCommand):
             cle=CLE_SEUIL_ESPECES,
             secteur=None,
             defaults={
-                "valeur": {"montant": 5_000_000, "devise": "XOF"},
+                "valeur": {"montant": 5_000_000, "devise": devise_par_defaut()},
                 "description": SOURCE,
             },
         )

@@ -36,6 +36,8 @@ def routes_api():
         classes = list(getattr(cls, "permission_classes", []))
         noms = {c.__name__ for c in classes}
         for methode in sorted(methodes):
+            if methode.lower() not in getattr(cls, "http_method_names", [methode.lower()]):
+                continue  # méthode retirée de la vue (réponse 405) : ne pas la présenter comme une route ouverte
             codes = None
             if HasRolePermission in classes:
                 req = getattr(cls, "required_permissions", None)
@@ -47,6 +49,9 @@ def routes_api():
                 acces = "public"
             elif EstAdministrateur in classes:
                 acces = "administrateur"
+            elif "AlertePermission" in noms:
+                code = getattr(cls, "permission_code", None) or ("alerts.read" if methode in ("GET", "HEAD", "OPTIONS") else "alerts.write")
+                codes, acces = [code], "permission"
             elif HasRolePermission in classes:
                 acces = "permission" if codes is not None else "AUCUN (required_permissions absent)"
             elif "IsAuthenticated" in noms:
