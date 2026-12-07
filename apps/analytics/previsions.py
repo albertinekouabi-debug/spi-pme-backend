@@ -13,6 +13,7 @@ from .stats import mae, regression_lineaire, wape
 
 POINTS_MIN = 10
 POINTS_TEST = 4
+MAX_HORIZON = 52
 WAPE_MAX = 0.6          # au-delà, l'erreur typique dépasse 60 % du niveau réel : prévision non fiable
 Z_80 = 1.2816           # intervalle ~80 %
 INFLATION_SIGMA = 1.2
@@ -52,6 +53,8 @@ class ResultatPrevision:
 
 def prevoir(points, horizon=4) -> ResultatPrevision:
     """`points` : liste ordonnée de (debut_semaine, valeur) SANS trou (semaines vides = 0)."""
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or not 1 <= horizon <= MAX_HORIZON:
+        raise ValueError(f"horizon doit être un entier entre 1 et {MAX_HORIZON}.")
     valeurs = [float(v) for _, v in points]
     if len(valeurs) < POINTS_MIN:
         return ResultatPrevision(

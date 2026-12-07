@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.core.perimetre import verifier_perimetre
+from apps.core.perimetre import secteurs_autorises, verifier_perimetre
 
 from .models import Tache, TacheHistoriqueStatut
 
@@ -33,6 +33,14 @@ class TacheSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         verifier_perimetre(self, attrs)
+        secteur = attrs.get("secteur", getattr(self.instance, "secteur", None))
+        assignee = attrs.get("assignee", getattr(self.instance, "assignee", None))
+        if secteur is not None and assignee is not None:
+            secteurs_assignee = secteurs_autorises(assignee)
+            if secteurs_assignee is not None and secteur.pk not in secteurs_assignee:
+                raise serializers.ValidationError(
+                    {"assignee": "L'utilisateur affecté doit appartenir au secteur de la tâche."}
+                )
         return attrs
 
     def _utilisateur_courant(self):

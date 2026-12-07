@@ -35,13 +35,15 @@ def envoyer_email_verification(utilisateur, token_brut: str) -> None:
 
 
 def envoyer_email_reinitialisation(utilisateur, token_brut: str) -> None:
-    lien = f"{settings.URL_FRONTEND_REINITIALISATION}?token={token_brut}"
     send_mail(
         subject="Réinitialisation de votre mot de passe — SPI-PME",
         message=(
             f"Bonjour {utilisateur.nom_utilisateur},\n\n"
             "Vous avez demandé la réinitialisation de votre mot de passe. "
-            f"Ce lien est valable 1 heure :\n\n{lien}\n\n"
+            "Saisissez le code de réinitialisation ci-dessous dans l'application SPI-PME. "
+            "Il est valable 1 heure et ne doit être communiqué à personne.\n\n"
+            "Code de réinitialisation :\n\n"
+            f"{token_brut}\n\n"
             "Si vous n'êtes pas à l'origine de cette demande, ignorez cet "
             "email : votre mot de passe actuel reste inchangé."
         ),

@@ -119,7 +119,6 @@ class TestPerimetre:
             assert c3.get(f"/api/v1/analytics/{url}").status_code == 403
         assert APIClient().get("/api/v1/analytics/kpis").status_code == 401
 
-
 @pytest.mark.django_db
 class TestInsights:
     def test_insights_bases_sur_des_faits_avec_sources_et_separation_projection(self, ctx):
@@ -161,6 +160,12 @@ class TestInsights:
             tx_semaine(s, "entree", str(round(80_000 + rng.gauss(0, 5000), 2)), k)
         r = c.get("/api/v1/analytics/forecast/tresorerie").data
         assert r["statut"] == "ok" and "jamais un fait" in r["nature"] and r["limites"] and r["qualite"]["wape_retro_test"] is not None
+
+    @pytest.mark.parametrize("horizon", ["-1", "0", "1.5", "53", "abc"])
+    def test_horizon_invalide_renvoie_400(self, ctx, horizon):
+        client, _, _ = ctx
+        response = client.get(f"/api/v1/analytics/forecast/tresorerie?horizon={horizon}")
+        assert response.status_code == 400
 
 
 @pytest.mark.django_db

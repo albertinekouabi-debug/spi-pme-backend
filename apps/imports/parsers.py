@@ -32,6 +32,7 @@ def _normaliser_entete(entete: str) -> str:
 
 MAX_LIGNES = 10_000                       # borne mémoire/CPU d'un import (audit BE-006)
 MAX_TAILLE_DECOMPRESSEE = 50 * 1024 * 1024  # protège des « zip bombs » dans un .xlsx
+TAILLE_MAX_OCTETS = 5 * 1024 * 1024       # limite HTTP et service, y compris les appels internes
 
 
 def _decoder_csv(contenu: bytes) -> str:

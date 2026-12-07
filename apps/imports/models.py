@@ -18,6 +18,7 @@ class ImportFichier(models.Model):
     ]
 
     nom_fichier = models.CharField(max_length=255)
+    empreinte = models.CharField(max_length=64)
     type_fichier = models.CharField(max_length=10, choices=TYPES_FICHIER)
     taille_octets = models.BigIntegerField(null=True, blank=True)
     statut = models.CharField(max_length=30, choices=STATUTS, default="en_cours")
@@ -44,6 +45,9 @@ class ImportFichier(models.Model):
         indexes = [
             models.Index(fields=["secteur"]),
             models.Index(fields=["statut"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["secteur", "empreinte"], name="uniq_import_secteur_empreinte"),
         ]
 
     def __str__(self):

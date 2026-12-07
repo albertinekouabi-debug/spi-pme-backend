@@ -1,8 +1,7 @@
 from rest_framework import serializers
 
 from .models import ImportFichier
-
-TAILLE_MAX_OCTETS = 5 * 1024 * 1024  # 5 Mo par fichier (audit BE-006)
+from .parsers import TAILLE_MAX_OCTETS
 
 
 class ImportFichierSerializer(serializers.ModelSerializer):

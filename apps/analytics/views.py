@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -39,6 +40,10 @@ class _AnalyticsBase(APIView):
     permission_classes = [HasRolePermission]
     required_permissions = {"GET": ["analytics.read"], "POST": ["analytics.read"]}
     throttle_scope = "analytics"
+
+
+class HorizonPrevisionSerializer(serializers.Serializer):
+    horizon = serializers.IntegerField(required=False, default=4, min_value=1, max_value=52)
 
 
 class KpiView(_AnalyticsBase):
@@ -84,8 +89,13 @@ class AnomaliesView(_AnalyticsBase):
 
 class PrevisionTresorerieView(_AnalyticsBase):
     def get(self, request):
+        parametres = HorizonPrevisionSerializer(data=request.query_params)
+        parametres.is_valid(raise_exception=True)
         secteur, aujourdhui = _secteur(request), timezone.now().date()
-        res = prevoir(series.serie_flux_net(secteur, aujourdhui), horizon=int(request.query_params.get("horizon", 4)))
+        res = prevoir(
+            series.serie_flux_net(secteur, aujourdhui),
+            horizon=parametres.validated_data["horizon"],
+        )
         return Response({
             "statut": res.statut, "message": res.message, "modele": res.modele, "qualite": res.qualite,
             "limites": res.limites, "nature": "PRÉVISION statistique, jamais un fait",

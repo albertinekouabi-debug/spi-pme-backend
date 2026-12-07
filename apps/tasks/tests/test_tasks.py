@@ -82,6 +82,41 @@ class TestAPITache:
         assert response.status_code == 201
         assert response.data["createur"] == gerant.id
 
+    def test_creation_et_modification_refusent_un_assigne_hors_secteur(self, gerant, secteur):
+        autre_secteur = Secteur.objects.create(code="sante", nom="Santé")
+        role_employe = Role.objects.create(nom="Employé")
+        employe_autre_secteur = Utilisateur.objects.create_user(
+            email="employe.sante@spipme.com",
+            nom_utilisateur="employe_sante",
+            password="MotDePasse#2026",
+            role=role_employe,
+            secteur_principal=autre_secteur,
+        )
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+
+        creation_invalide = client.post(
+            "/api/v1/tasks/",
+            {
+                "titre": "Tâche hors secteur",
+                "secteur": secteur.id,
+                "assignee": employe_autre_secteur.id,
+            },
+            format="json",
+        )
+        assert creation_invalide.status_code == 400
+
+        tache = Tache.objects.create(titre="À assigner", secteur=secteur, createur=gerant)
+        modification_invalide = client.patch(
+            f"/api/v1/tasks/{tache.id}/",
+            {"assignee": employe_autre_secteur.id},
+            format="json",
+            HTTP_IF_MATCH=f'"{tache.version}"',
+        )
+        assert modification_invalide.status_code == 400
+        tache.refresh_from_db()
+        assert tache.assignee is None
+
     def test_historique_via_api_trace_lauteur_du_changement(self, gerant, secteur):
         client = APIClient()
         client.force_authenticate(user=gerant)

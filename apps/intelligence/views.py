@@ -94,7 +94,8 @@ class SuggestionViewSet(viewsets.ReadOnlyModelViewSet):
     def validate(self, request, pk=None):
         """POST /api/v1/suggestions/{id}/validate — FR-SUG-03 : seule voie d'exécution réelle."""
         try:
-            suggestion = services.valider_suggestion(pk, decideur=request.user)
+            suggestion = self.get_object()
+            suggestion = services.valider_suggestion(suggestion.pk, decideur=request.user)
         except services.DecisionSuggestionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except ObjectDoesNotExist:
@@ -107,8 +108,9 @@ class SuggestionViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = RejetSuggestionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
+            suggestion = self.get_object()
             suggestion = services.rejeter_suggestion(
-                pk, decideur=request.user, motif=serializer.validated_data["motif"]
+                suggestion.pk, decideur=request.user, motif=serializer.validated_data["motif"]
             )
         except services.DecisionSuggestionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)

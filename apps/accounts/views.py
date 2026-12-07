@@ -2,6 +2,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
+from django.db import transaction as db_transaction
 from django.utils import timezone
 from rest_framework import generics, status, viewsets
 from rest_framework.exceptions import Throttled, ValidationError
@@ -258,6 +259,7 @@ class ConfirmerReinitialisationMotDePasseView(APIView):
     permission_classes = [AllowAny]
     throttle_scope = "auth"
 
+    @db_transaction.atomic
     def post(self, request):
         serializer = ConfirmationReinitialisationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -265,9 +267,9 @@ class ConfirmerReinitialisationMotDePasseView(APIView):
         token_hash = hashlib.sha256(token_brut.encode()).hexdigest()
 
         try:
-            enregistrement = TokenReinitialisationMotDePasse.objects.select_related("utilisateur").get(
-                token_hash=token_hash
-            )
+            enregistrement = TokenReinitialisationMotDePasse.objects.select_for_update().select_related(
+                "utilisateur"
+            ).get(token_hash=token_hash)
         except TokenReinitialisationMotDePasse.DoesNotExist:
             return Response({"detail": "Lien de réinitialisation invalide."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -279,9 +281,9 @@ class ConfirmerReinitialisationMotDePasseView(APIView):
         user = enregistrement.utilisateur
         user.set_password(serializer.validated_data["nouveau_mot_de_passe"])
         user.save(update_fields=["password"])
-        revoquer_sessions(user)
         enregistrement.utilise_le = timezone.now()
         enregistrement.save(update_fields=["utilise_le"])
+        revoquer_sessions(user)
 
         from apps.audit.services import enregistrer
         enregistrer(

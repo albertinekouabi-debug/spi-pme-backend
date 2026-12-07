@@ -236,6 +236,29 @@ class TestAPISuggestion:
         assert reponse_validation.data["statut"] == "validee"
         assert reponse_validation.data["decideur"] == gerant.id
 
+    def test_decisions_hors_perimetre_sont_introuvables(self, secteur, gerant):
+        autre_secteur = Secteur.objects.create(code="sante", nom="Santé")
+        ressource = Ressource.objects.create(
+            type="produit", nom="Ressource privée", secteur=autre_secteur,
+            niveau_actuel=2, seuil_critique=10, seuil_alerte=25, valeur_unitaire=Decimal("100"),
+        )
+        suggestion = services.generer_pour_secteur(autre_secteur)[0]
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+
+        validation = client.post(f"/api/v1/suggestions/{suggestion.id}/validate/")
+        rejet = client.post(
+            f"/api/v1/suggestions/{suggestion.id}/reject/",
+            {"motif": "Décision hors périmètre"},
+            format="json",
+        )
+
+        assert validation.status_code == 404
+        assert rejet.status_code == 404
+        suggestion.refresh_from_db()
+        assert suggestion.statut == "en_attente"
+        assert Transaction.objects.filter(ressource=ressource).count() == 0
+
     def test_summary(self, secteur, ressource_critique, gerant):
         suggestion = services.generer_pour_secteur(secteur)[0]
         services.valider_suggestion(suggestion.id, decideur=gerant)

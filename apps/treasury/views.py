@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Sum
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework import status, viewsets
@@ -357,6 +358,13 @@ class DeclarationConformiteViewSet(viewsets.ReadOnlyModelViewSet):
 
         return queryset
 
+    def _transactions_accessibles(self):
+        queryset = Transaction.objects.all()
+        secteurs_autorises = _perimetre_secteurs(self.request.user)
+        if secteurs_autorises is not None:
+            queryset = queryset.filter(secteur_id__in=secteurs_autorises)
+        return queryset
+
     @action(detail=False, methods=["post"], url_path="signal")
     def signal(self, request):
         """
@@ -367,9 +375,13 @@ class DeclarationConformiteViewSet(viewsets.ReadOnlyModelViewSet):
         """
         serializer = SignalementManuelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        transaction = get_object_or_404(
+            self._transactions_accessibles(),
+            pk=serializer.validated_data["transaction"],
+        )
         try:
             declaration = compliance.signaler_manuellement(
-                serializer.validated_data["transaction"], serializer.validated_data["note"]
+                transaction.pk, serializer.validated_data["note"]
             )
         except compliance.DeclarationConformiteError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
@@ -381,9 +393,12 @@ class DeclarationConformiteViewSet(viewsets.ReadOnlyModelViewSet):
     def declare(self, request, pk=None):
         serializer = DeclarerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        declaration = self.get_object()
         try:
             declaration = compliance.marquer_declaree(
-                pk, declarant=request.user, reference_declaration=serializer.validated_data["reference_declaration"]
+                declaration.pk,
+                declarant=request.user,
+                reference_declaration=serializer.validated_data["reference_declaration"],
             )
         except compliance.DeclarationConformiteError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
@@ -395,9 +410,10 @@ class DeclarationConformiteViewSet(viewsets.ReadOnlyModelViewSet):
     def exempt(self, request, pk=None):
         serializer = ExempterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        declaration = self.get_object()
         try:
             declaration = compliance.marquer_exemptee(
-                pk, declarant=request.user, note=serializer.validated_data["note"]
+                declaration.pk, declarant=request.user, note=serializer.validated_data["note"]
             )
         except compliance.DeclarationConformiteError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)

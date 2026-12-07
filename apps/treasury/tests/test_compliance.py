@@ -155,6 +155,23 @@ class TestSignalementManuel:
         with pytest.raises(compliance.DeclarationConformiteError):
             compliance.signaler_manuellement(transaction.id, note="Motif 2")
 
+    def test_signalement_hors_perimetre_est_introuvable(self, gerant, seuil_configure):
+        autre_secteur = Secteur.objects.create(code="sante", nom="Santé")
+        transaction = Transaction.objects.create(
+            type="sortie", montant=Decimal("10000"), secteur=autre_secteur, date_transaction=timezone.now(),
+        )
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+
+        response = client.post(
+            "/api/v1/compliance-declarations/signal/",
+            {"transaction": transaction.id, "note": "Signalement"},
+            format="json",
+        )
+
+        assert response.status_code == 404
+        assert not DeclarationConformite.objects.filter(transaction=transaction).exists()
+
 
 @pytest.mark.django_db
 class TestActionsDecision:
@@ -213,3 +230,30 @@ class TestActionsDecision:
         client.force_authenticate(user=employe)
         response = client.get("/api/v1/compliance-declarations/")
         assert response.status_code == 403
+
+    @pytest.mark.parametrize(
+        ("action", "payload"),
+        [
+            ("declare", {"reference_declaration": "ANIF-HORS-SECTEUR"}),
+            ("exempt", {"note": "Décision hors périmètre"}),
+        ],
+    )
+    def test_decision_hors_perimetre_est_introuvable(self, action, payload, gerant, seuil_configure):
+        autre_secteur = Secteur.objects.create(code="sante", nom="Santé")
+        transaction = Transaction.objects.create(
+            type="sortie", montant=Decimal("6000000"), mode_paiement="especes",
+            secteur=autre_secteur, date_transaction=timezone.now(),
+        )
+        declaration = compliance.evaluer_transaction(transaction)
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+
+        response = client.post(
+            f"/api/v1/compliance-declarations/{declaration.id}/{action}/",
+            payload,
+            format="json",
+        )
+
+        assert response.status_code == 404
+        declaration.refresh_from_db()
+        assert declaration.statut == "a_declarer"

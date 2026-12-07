@@ -4,6 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.accounts.permissions import HasRolePermission
+from apps.core.perimetre import secteurs_autorises
 
 from .models import JournalAudit
 from .serializers import JournalAuditSerializer
@@ -28,6 +29,14 @@ class JournalAuditViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         queryset = JournalAudit.objects.select_related("auteur")
+        user = self.request.user
+        autorise_global = (
+            user.role
+            and user.role.nom == "Administrateur"
+        ) or user.a_les_permissions(["audit.global"])
+        if not autorise_global:
+            secteurs = secteurs_autorises(user)
+            queryset = queryset.filter(secteur_id__in=secteurs or set())
         params = self.request.query_params
 
         if module := params.get("module"):

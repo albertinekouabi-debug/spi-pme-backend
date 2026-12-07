@@ -59,17 +59,19 @@ class TestAPIAudit:
         assert response.status_code == 405
 
     def test_filtre_par_module(self, auditeur):
-        enregistrer(action="a", module="accounts")
-        enregistrer(action="b", module="treasury")
+        secteur = auditeur.secteur_principal
+        enregistrer(action="a", module="accounts", cible=secteur)
+        enregistrer(action="b", module="treasury", cible=secteur)
         client = APIClient()
         client.force_authenticate(user=auditeur)
         response = client.get("/api/v1/audit-log/", {"module": "accounts"})
         assert response.data["count"] == 1
 
     def test_summary(self, auditeur):
-        enregistrer(action="a", module="x", resultat="reussi")
-        enregistrer(action="b", module="x", resultat="echec")
-        enregistrer(action="c", module="x", resultat="avertissement")
+        secteur = auditeur.secteur_principal
+        enregistrer(action="a", module="x", resultat="reussi", cible=secteur)
+        enregistrer(action="b", module="x", resultat="echec", cible=secteur)
+        enregistrer(action="c", module="x", resultat="avertissement", cible=secteur)
         client = APIClient()
         client.force_authenticate(user=auditeur)
         response = client.get("/api/v1/audit-log/summary/")
@@ -85,6 +87,35 @@ class TestAPIAudit:
         client.force_authenticate(user=gerant)
         response = client.get("/api/v1/audit-log/")
         assert response.status_code == 403
+
+    def test_auditeur_sectoriel_ne_consulte_pas_un_autre_secteur(self, auditeur):
+        autre = Secteur.objects.create(code="sante", nom="Santé")
+        enregistrer(action="local", module="treasury", cible=auditeur.secteur_principal)
+        enregistrer(action="externe", module="treasury", cible=autre)
+        client = APIClient()
+        client.force_authenticate(user=auditeur)
+
+        response = client.get("/api/v1/audit-log/")
+
+        assert response.status_code == 200
+        assert response.data["count"] == 1
+        assert response.data["results"][0]["action"] == "local"
+
+    def test_permission_audit_global_permet_la_lecture_tous_secteurs(self, auditeur):
+        autre = Secteur.objects.create(code="sante", nom="Santé")
+        enregistrer(action="local", module="treasury", cible=auditeur.secteur_principal)
+        enregistrer(action="externe", module="treasury", cible=autre)
+        permission, _ = Permission.objects.get_or_create(
+            code="audit.global", defaults={"module": "audit"},
+        )
+        RolePermission.objects.get_or_create(role=auditeur.role, permission=permission)
+        client = APIClient()
+        client.force_authenticate(user=auditeur)
+
+        response = client.get("/api/v1/audit-log/")
+
+        assert response.status_code == 200
+        assert response.data["count"] == 2
 
 
 @pytest.mark.django_db

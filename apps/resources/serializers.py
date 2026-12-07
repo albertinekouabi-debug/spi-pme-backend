@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.db import transaction as db_transaction
 
 from apps.core.perimetre import verifier_perimetre
 
@@ -21,6 +22,10 @@ class RessourceSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "version", "statut", "cree_par", "date_creation", "date_maj"]
 
     def validate(self, attrs):
+        if self.instance is not None and "niveau_actuel" in self.initial_data:
+            raise serializers.ValidationError(
+                {"niveau_actuel": "Le stock se modifie uniquement par un mouvement de stock."}
+            )
         verifier_perimetre(self, attrs, liens=("entite",))
         seuil_critique = attrs.get("seuil_critique", getattr(self.instance, "seuil_critique", None))
         seuil_alerte = attrs.get("seuil_alerte", getattr(self.instance, "seuil_alerte", None))
@@ -30,8 +35,19 @@ class RessourceSerializer(serializers.ModelSerializer):
             )
         return attrs
 
+    @db_transaction.atomic
     def create(self, validated_data):
         request = self.context.get("request")
+        niveau_initial = validated_data.pop("niveau_actuel", 0)
+        validated_data["niveau_actuel"] = 0
         if request and request.user.is_authenticated:
             validated_data["cree_par"] = request.user
-        return super().create(validated_data)
+        ressource = super().create(validated_data)
+        from apps.treasury.stock import enregistrer_stock_initial
+
+        enregistrer_stock_initial(
+            ressource,
+            niveau_initial,
+            request.user if request and request.user.is_authenticated else None,
+        )
+        return ressource

@@ -12,6 +12,7 @@ from apps.imports.models import ImportFichier
 from apps.imports.parsers import parser_csv, parser_xlsx
 from apps.imports.validators import valider_ligne
 from apps.resources.models import Ressource
+from apps.treasury.models import Transaction
 
 
 def _csv_bytes(entetes, lignes):
@@ -147,6 +148,9 @@ class TestServiceImporter:
         assert ressource.niveau_actuel == 120
         assert ressource.valeur_unitaire == 5500
         assert ressource.statut == "stable"  # pas de seuils configurés -> stable par défaut, pas inventé
+        mouvement = Transaction.objects.get(ressource=ressource)
+        assert mouvement.quantite == 120
+        assert mouvement.statut == "validee"
 
     def test_upsert_met_a_jour_une_ressource_existante_sans_ecraser_ses_seuils(self, secteur):
         Ressource.objects.create(
@@ -160,6 +164,33 @@ class TestServiceImporter:
         assert ressource.niveau_actuel == 3
         assert ressource.seuil_critique == 5  # conservé
         assert ressource.statut == "critique"  # recalculé avec les seuils existants
+        mouvement = Transaction.objects.get(ressource=ressource)
+        assert mouvement.quantite == -7
+
+    def test_reimport_identique_est_idempotent(self, secteur):
+        contenu = _csv_bytes(["Nom", "Categorie", "Quantite"], [["Riz", "Céréales", "12"]])
+        premier = services.importer("stock.csv", contenu, secteur, auteur=None)
+
+        second = services.importer("autre-nom.csv", contenu, secteur, auteur=None)
+
+        assert second.pk == premier.pk
+        assert second.deja_traite is True
+        assert ImportFichier.objects.count() == 1
+        assert Transaction.objects.filter(type="mouvement_stock").count() == 1
+
+    def test_import_10000_lignes_et_anomalies_est_borne_et_trace(self, secteur):
+        lignes = ["Nom,Categorie,Quantite", "Riz,Céréales,10"]
+        lignes.extend(f",Catégorie,{i}" for i in range(1, 10_000))
+        contenu = ("\n".join(lignes) + "\n").encode("utf-8")
+
+        import_fichier = services.importer("10k.csv", contenu, secteur, auteur=None)
+
+        assert import_fichier.lignes_totales == 10_000
+        assert import_fichier.lignes_importees == 1
+        assert import_fichier.lignes_rejetees == 9_999
+        assert import_fichier.statut == "termine_avec_anomalies"
+        assert Ressource.objects.count() == 1
+        assert Transaction.objects.filter(type="mouvement_stock").count() == 1
 
     def test_echec_total_si_toutes_les_lignes_sont_invalides(self, secteur):
         contenu = _csv_bytes(["Nom", "Categorie", "Quantite"], [["A", "Cat", ""]])
@@ -225,6 +256,27 @@ class TestAPIImport:
         assert response.status_code == 201
         assert response.data["statut"] == "termine"
         assert Ressource.objects.count() == 1
+
+    def test_commit_rejoue_est_idempotent(self, gerant, secteur):
+        contenu = _csv_bytes(["Nom", "Categorie", "Quantite"], [["Sucre", "Épicerie", "85"]])
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+        premiere = client.post(
+            "/api/v1/imports/commit/",
+            {"fichier": SimpleUploadedFile("stock.csv", contenu), "secteur": secteur.id},
+            format="multipart",
+        )
+        seconde = client.post(
+            "/api/v1/imports/commit/",
+            {"fichier": SimpleUploadedFile("stock.csv", contenu), "secteur": secteur.id},
+            format="multipart",
+        )
+
+        assert premiere.status_code == 201
+        assert seconde.status_code == 200
+        assert premiere.data["id"] == seconde.data["id"]
+        assert ImportFichier.objects.count() == 1
+        assert Transaction.objects.filter(type="mouvement_stock").count() == 1
 
     def test_format_non_supporte_renvoie_400(self, gerant, secteur):
         fichier = SimpleUploadedFile("stock.txt", b"peu importe", content_type="text/plain")

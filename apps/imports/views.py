@@ -91,4 +91,5 @@ class ImportFichierViewSet(viewsets.ReadOnlyModelViewSet):
             import_fichier = services.importer(fichier.name, fichier.read(), secteur, request.user)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(ImportFichierSerializer(import_fichier).data, status=status.HTTP_201_CREATED)
+        code = status.HTTP_200_OK if getattr(import_fichier, "deja_traite", False) else status.HTTP_201_CREATED
+        return Response(ImportFichierSerializer(import_fichier).data, status=code)

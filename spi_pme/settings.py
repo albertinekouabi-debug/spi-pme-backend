@@ -7,6 +7,7 @@ import os
 from dotenv import load_dotenv
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -162,13 +163,15 @@ REST_FRAMEWORK = {
 # ----------------------------------------------------------------------------
 # Cache (limitation de débit, verrouillage de comptes)
 # ----------------------------------------------------------------------------
-# Cache local par processus par défaut (suffisant en développement et en test). En production avec
-# plusieurs processus, définir REDIS_URL (paquet `redis` requis) pour partager les compteurs.
-if os.environ.get("REDIS_URL"):
+# En production, les verrous et compteurs doivent être partagés et atomiques entre processus.
+REDIS_URL = os.environ.get("REDIS_URL", "")
+if not DEBUG and not REDIS_URL:
+    raise ImproperlyConfigured("REDIS_URL est obligatoire en production pour partager le cache de sécurité.")
+if REDIS_URL:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": os.environ["REDIS_URL"],
+            "LOCATION": REDIS_URL,
         }
     }
 
@@ -201,16 +204,20 @@ EMAIL_PORT = int(os.environ.get("DJANGO_EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("DJANGO_EMAIL_USE_TLS", "True") == "True"
+if not DEBUG:
+    if EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+        raise ImproperlyConfigured("Le backend email console est interdit en production.")
+    if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not EMAIL_HOST:
+        raise ImproperlyConfigured("DJANGO_EMAIL_HOST est obligatoire pour le backend SMTP de production.")
 # Lien inclus dans l'email de vérification. En production, ceci doit pointer
 # vers le domaine réel exposant l'API (cf. §4.2 HTTPS/Domaine du backlog).
 URL_FRONTEND_VERIFICATION = os.environ.get(
     "SPI_PME_URL_VERIFICATION", "http://localhost:8000/api/v1/auth/verify-email"
 )
-
-# Lien inclus dans l'email de réinitialisation de mot de passe.
-URL_FRONTEND_REINITIALISATION = os.environ.get(
-    "SPI_PME_URL_REINITIALISATION", "http://localhost:8000/api/v1/auth/password-reset/confirm"
-)
+if not DEBUG:
+    verification_url = urlparse(URL_FRONTEND_VERIFICATION)
+    if verification_url.scheme != "https" or not verification_url.netloc:
+        raise ImproperlyConfigured("SPI_PME_URL_VERIFICATION doit être une URL HTTPS valide en production.")
 
 # CORS/HTTPS : à durcir en production via variables d'environnement (reverse proxy, §20.2)
 # Par défaut : redirection HTTPS active hors développement (désactivable explicitement).

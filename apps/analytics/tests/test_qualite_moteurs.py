@@ -8,8 +8,10 @@ marge sur les valeurs mesurées lors de la mise au point (indiquées en commenta
 import datetime as dt
 import random
 
+import pytest
+
 from apps.analytics import anomalies as A
-from apps.analytics.previsions import POINTS_MIN, prevoir
+from apps.analytics.previsions import MAX_HORIZON, POINTS_MIN, prevoir
 
 D0 = dt.date(2026, 1, 5)
 
@@ -84,6 +86,11 @@ class TestAnomaliesDonneesInsuffisantes:
 
 
 class TestPrevisions:
+    @pytest.mark.parametrize("horizon", [-1, 0, MAX_HORIZON + 1, 1.5, True])
+    def test_horizon_invalide_est_refuse(self, horizon):
+        with pytest.raises(ValueError):
+            prevoir(serie([100.0] * POINTS_MIN), horizon=horizon)
+
     def test_historique_court_refuse(self):
         assert prevoir(serie([1.0] * (POINTS_MIN - 1))).statut == "donnees_insuffisantes"
 

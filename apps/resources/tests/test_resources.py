@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import Permission, Role, RolePermission, Utilisateur
 from apps.core.models import Secteur
 from apps.resources.models import Ressource
+from apps.treasury.models import Transaction
 
 
 @pytest.fixture
@@ -91,6 +92,36 @@ class TestAPIRessource:
         )
         assert response.status_code == 201
         assert response.data["statut"] == "stable"  # recalculé correctement (60 > 30), pas une simple acceptation de l'input
+        assert response.data["niveau_actuel"] == "60.00"
+        assert Transaction.objects.filter(
+            type="mouvement_stock", ressource_id=response.data["id"], quantite=Decimal("60"),
+        ).exists()
+
+    @pytest.mark.parametrize("methode", ["patch", "put"])
+    def test_stock_ne_peut_pas_etre_modifie_directement(self, methode, gerant, secteur):
+        ressource = Ressource.objects.create(
+            type="produit", nom="Riz", secteur=secteur, niveau_actuel=Decimal("50"),
+            seuil_critique=Decimal("5"), seuil_alerte=Decimal("10"),
+        )
+        client = APIClient()
+        client.force_authenticate(user=gerant)
+        payload = {
+            "type": "produit", "nom": "Riz", "unite": "", "valeur_unitaire": None,
+            "niveau_actuel": "2", "seuil_critique": "5", "seuil_alerte": "10",
+            "emplacement": "", "entite": None, "secteur": secteur.id,
+        }
+
+        response = getattr(client, methode)(
+            f"/api/v1/resources/{ressource.id}/",
+            payload,
+            format="json",
+            HTTP_IF_MATCH=f'"{ressource.version}"',
+        )
+
+        assert response.status_code == 400
+        ressource.refresh_from_db()
+        assert ressource.niveau_actuel == Decimal("50")
+        assert Transaction.objects.filter(ressource=ressource).count() == 0
 
     def test_resume_par_statut(self, gerant, secteur):
         Ressource.objects.create(type="p", nom="A", secteur=secteur, niveau_actuel=2, seuil_critique=10, seuil_alerte=20)

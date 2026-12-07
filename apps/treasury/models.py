@@ -16,7 +16,14 @@ from apps.registry.models import Entite
 from apps.resources.models import Ressource
 
 
+class EcritureFinanciereQuerySet(models.QuerySet):
+    def delete(self):
+        raise ValidationError("Les écritures financières sont immuables et ne peuvent pas être supprimées.")
+
+
 class Transaction(Versionne):
+    objects = EcritureFinanciereQuerySet.as_manager()
+
     TYPES = [
         ("entree", "Entrée"),
         ("sortie", "Sortie"),
@@ -148,6 +155,9 @@ class Transaction(Versionne):
                 from apps.alerts.services import reconcilier_stock_negatif  # import différé : pas de cycle au chargement
                 reconcilier_stock_negatif(ressource, transaction=self, stock_avant=stock_avant)
 
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Les transactions sont immuables et ne peuvent pas être supprimées.")
+
     def __str__(self):
         return f"{self.get_type_display()} — {self.reference or self.id}"
 
@@ -179,6 +189,8 @@ class DemandeReouverture(models.Model):
 
 
 class Facture(Versionne):
+    objects = EcritureFinanciereQuerySet.as_manager()
+
     STATUTS = [
         ("emise", "Émise"),
         ("payee", "Payée"),
@@ -251,6 +263,9 @@ class Facture(Versionne):
         if self.taux_tva is None:
             return self.montant
         return self.montant + self.montant_tva
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Les factures sont immuables et ne peuvent pas être supprimées.")
 
     def __str__(self):
         return f"{self.numero} ({self.get_statut_display()})"

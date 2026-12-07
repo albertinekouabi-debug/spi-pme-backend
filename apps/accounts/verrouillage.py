@@ -22,9 +22,12 @@ def est_verrouille(identifiant: str) -> bool:
 
 def enregistrer_echec(identifiant: str) -> int:
     cle = _cle(identifiant)
-    n = (cache.get(cle) or 0) + 1
-    cache.set(cle, n, DUREE_VERROUILLAGE_S)
-    return n
+    try:
+        return cache.incr(cle)
+    except ValueError:
+        if cache.add(cle, 1, timeout=DUREE_VERROUILLAGE_S):
+            return 1
+        return cache.incr(cle)
 
 
 def reinitialiser(identifiant: str) -> None:

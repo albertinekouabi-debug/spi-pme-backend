@@ -144,7 +144,9 @@ class TestReinitialisationMotDePasse:
     def test_confirmation_avec_token_valide_change_le_mot_de_passe(self, mailoutbox):
         user = self._utilisateur()
         APIClient().post("/api/v1/auth/password-reset/request", {"email": "oubli@spipme.com"}, format="json")
-        token_brut = mailoutbox[0].body.split("token=")[1].split("\n")[0].strip()
+        token_brut = mailoutbox[0].body.split("Code de réinitialisation :\n\n")[1].split("\n")[0].strip()
+        assert "http://" not in mailoutbox[0].body
+        assert "https://" not in mailoutbox[0].body
 
         r = APIClient().post("/api/v1/auth/password-reset/confirm", {
             "token": token_brut, "nouveau_mot_de_passe": "NouveauMdp#2026",
@@ -159,7 +161,7 @@ class TestReinitialisationMotDePasse:
         self._utilisateur()
         APIClient().post("/api/v1/auth/password-reset/request", {"email": "oubli@spipme.com"}, format="json")
         from django.core import mail
-        token_brut = mail.outbox[0].body.split("token=")[1].split("\n")[0].strip()
+        token_brut = mail.outbox[0].body.split("Code de réinitialisation :\n\n")[1].split("\n")[0].strip()
         client = APIClient()
         premiere = client.post("/api/v1/auth/password-reset/confirm", {
             "token": token_brut, "nouveau_mot_de_passe": "Premier#2026",
@@ -180,7 +182,7 @@ class TestReinitialisationMotDePasse:
         self._utilisateur()
         APIClient().post("/api/v1/auth/password-reset/request", {"email": "oubli@spipme.com"}, format="json")
         from django.core import mail
-        token_brut = mail.outbox[0].body.split("token=")[1].split("\n")[0].strip()
+        token_brut = mail.outbox[0].body.split("Code de réinitialisation :\n\n")[1].split("\n")[0].strip()
         r = APIClient().post("/api/v1/auth/password-reset/confirm", {
             "token": token_brut, "nouveau_mot_de_passe": "1234",
         }, format="json")

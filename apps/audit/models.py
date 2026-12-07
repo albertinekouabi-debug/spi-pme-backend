@@ -11,6 +11,7 @@ FR-AUD-02 : « non modifiable a posteriori ». Double garantie :
 """
 from django.core.exceptions import ValidationError
 from django.db import models
+from apps.core.models import Secteur
 
 
 class JournalAudit(models.Model):
@@ -29,6 +30,9 @@ class JournalAudit(models.Model):
     adresse_ip = models.GenericIPAddressField(null=True, blank=True)
     auteur = models.ForeignKey(
         "accounts.Utilisateur", on_delete=models.SET_NULL, null=True, blank=True, related_name="actions_journalisees"
+    )
+    secteur = models.ForeignKey(
+        Secteur, on_delete=models.SET_NULL, null=True, blank=True, related_name="journaux_audit"
     )
     date_action = models.DateTimeField(auto_now_add=True)
 

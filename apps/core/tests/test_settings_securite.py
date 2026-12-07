@@ -50,8 +50,42 @@ def test_demarrage_refuse_cle_trop_courte():
 
 
 def test_demarrage_accepte_cle_valide():
-    code, err = _charger_settings(DJANGO_SECRET_KEY=CLE_VALIDE)
+    code, err = _charger_settings(
+        DJANGO_SECRET_KEY=CLE_VALIDE,
+        REDIS_URL="redis://127.0.0.1:6379/0",
+        DJANGO_EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        DJANGO_EMAIL_HOST="smtp.example.test",
+        SPI_PME_URL_VERIFICATION="https://api.example.test/api/v1/auth/verify-email",
+    )
     assert code == 0, err
+
+
+def test_production_refuse_cache_non_partage():
+    code, err = _charger_settings(DJANGO_SECRET_KEY=CLE_VALIDE)
+    assert code != 0
+    assert "REDIS_URL" in err
+
+
+def test_production_refuse_backend_email_console():
+    code, err = _charger_settings(
+        DJANGO_SECRET_KEY=CLE_VALIDE,
+        REDIS_URL="redis://127.0.0.1:6379/0",
+        SPI_PME_URL_VERIFICATION="https://api.example.test/api/v1/auth/verify-email",
+    )
+    assert code != 0
+    assert "console" in err
+
+
+def test_production_refuse_url_verification_non_https():
+    code, err = _charger_settings(
+        DJANGO_SECRET_KEY=CLE_VALIDE,
+        REDIS_URL="redis://127.0.0.1:6379/0",
+        DJANGO_EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        DJANGO_EMAIL_HOST="smtp.example.test",
+        SPI_PME_URL_VERIFICATION="http://api.example.test/api/v1/auth/verify-email",
+    )
+    assert code != 0
+    assert "HTTPS" in err
 
 
 def test_debug_genere_une_cle_ephemere_sans_planter():
@@ -67,6 +101,10 @@ def test_production_active_les_cookies_securises():
     )
     environnement = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_")}
     environnement["DJANGO_SECRET_KEY"] = CLE_VALIDE
+    environnement["REDIS_URL"] = "redis://127.0.0.1:6379/0"
+    environnement["DJANGO_EMAIL_BACKEND"] = "django.core.mail.backends.smtp.EmailBackend"
+    environnement["DJANGO_EMAIL_HOST"] = "smtp.example.test"
+    environnement["SPI_PME_URL_VERIFICATION"] = "https://api.example.test/api/v1/auth/verify-email"
     environnement["DJANGO_SKIP_DOTENV"] = "True"
     r = subprocess.run([sys.executable, "-c", script], cwd=RACINE, env=environnement,
                        capture_output=True, text=True)

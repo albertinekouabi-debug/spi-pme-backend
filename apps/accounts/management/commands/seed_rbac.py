@@ -40,6 +40,7 @@ PERMISSIONS_SPECIALES = {
     "treasury.reopen": ("treasury", "Approuver la réouverture d'une transaction validée"),
     "treasury.close": ("treasury", "Clôturer ou rouvrir une période comptable"),
     "analytics.read": ("intelligence", "Consulter indicateurs, analyses, prévisions et copilote"),
+    "audit.global": ("audit", "Consulter le journal d'audit de tous les secteurs"),
 }
 
 # §3.2 — vue d'ensemble des rôles et permissions
@@ -49,6 +50,7 @@ ROLES_PERMISSIONS = {
     + ["treasury.reopen", "treasury.close", "analytics.read"],
     "Employé": ["resources.read", "resources.write", "tasks.read", "tasks.write", "registry.read"],
     "Auditeur": ["audit.read", "intelligence.read", "analytics.read"],  # lecture seule (§3.1)
+    "Auditeur global": ["audit.read", "audit.global", "intelligence.read", "analytics.read"],
 }
 
 

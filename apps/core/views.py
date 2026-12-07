@@ -48,12 +48,15 @@ class _PeriodeSecteurBase(APIView):
     permission_classes = [HasRolePermission]
     required_permissions = {"POST": ["treasury.close"]}
 
-    def _secteur(self, request, pk):
+    def _secteur(self, request, pk, *, verrouiller=False):
         ids = secteurs_autorises(request.user)
         if ids is not None and pk not in ids:
             raise Http404  # on ne révèle pas l'existence d'un secteur hors périmètre
+        secteurs = Secteur.objects.filter(pk=pk, actif=True)
+        if verrouiller:
+            secteurs = secteurs.select_for_update()
         try:
-            return Secteur.objects.select_for_update().get(pk=pk, actif=True)
+            return secteurs.get()
         except Secteur.DoesNotExist:
             raise Http404
 
@@ -81,7 +84,7 @@ class CloturerPeriodeView(_PeriodeSecteurBase):
         from rest_framework.throttling import BaseThrottle
 
         with db_transaction.atomic():
-            secteur = self._secteur(request, pk)
+            secteur = self._secteur(request, pk, verrouiller=True)
             periodes.cloturer_periode(secteur, nouvelle, request.user, BaseThrottle().get_ident(request))
         return Response(SecteurSerializer(secteur).data, status=status.HTTP_200_OK)
 
@@ -96,7 +99,7 @@ class RouvrirPeriodeView(_PeriodeSecteurBase):
         motif = serializer.validated_data["motif"]
 
         with db_transaction.atomic():
-            secteur = self._secteur(request, pk)
+            secteur = self._secteur(request, pk, verrouiller=True)
             if secteur.date_cloture is None:
                 raise ValidationError({"nouvelle_date_cloture": "Aucune période n'est clôturée pour ce secteur."})
             if nouvelle is not None and nouvelle >= secteur.date_cloture:
@@ -140,7 +143,7 @@ class ConfigurationSecteurView(_PeriodeSecteurBase):
         from rest_framework.throttling import BaseThrottle
 
         with db_transaction.atomic():
-            secteur = self._secteur(request, pk)
+            secteur = self._secteur(request, pk, verrouiller=True)
             ligne, _ = ConfigurationSectorielle.objects.get_or_create(secteur=secteur)
             avant = {"regles": ligne.regles, "libelles": ligne.libelles}
             regles = dict(ligne.regles or {})
