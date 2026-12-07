@@ -11,7 +11,7 @@ from apps.core.models import Secteur
 from apps.core.perimetre import secteurs_autorises
 
 from . import anomalies as moteur_anomalies
-from . import copilote, insights, kpi, series
+from . import catalogue, copilote, insights, kpi, series
 from .previsions import prevoir
 
 
@@ -44,6 +44,25 @@ class _AnalyticsBase(APIView):
 class KpiView(_AnalyticsBase):
     def get(self, request):
         return Response(kpi.calculer_kpis(_secteur(request), timezone.now().date()))
+
+
+class CatalogueKpiView(_AnalyticsBase):
+    """GET analytics/catalogue : définition, formule, période, source et règle de validation de CHAQUE indicateur (aucune donnée métier)."""
+
+    def get(self, request):
+        return Response({"version": 1, "indicateurs": catalogue.DEFINITIONS})
+
+
+class KpiOperationnelsView(_AnalyticsBase):
+    def get(self, request):
+        return Response(catalogue.kpis_operationnels(_secteur(request), timezone.now().date()))
+
+
+class QualiteDonneesView(_AnalyticsBase):
+    """GET analytics/qualite?secteur= : cohérence des données AVANT de se fier aux indicateurs."""
+
+    def get(self, request):
+        return Response(catalogue.qualite_donnees(_secteur(request)))
 
 
 class InsightsView(_AnalyticsBase):

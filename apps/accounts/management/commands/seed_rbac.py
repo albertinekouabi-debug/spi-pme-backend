@@ -26,6 +26,10 @@ SECTEURS = [
     ("transport", "Transport / Logistique"),
     ("artisanat", "Artisanat"),
     ("restauration", "Restauration / Hôtellerie"),
+    ("btp", "Bâtiment et travaux publics"),
+    ("industrie", "Industrie et production"),
+    ("services", "Services et prestations"),
+    ("associations", "Associations et organisations"),
 ]
 
 # Permissions SPÉCIALES (au-delà de read/write par module) : actes sensibles à droit dédié, jamais implicites.

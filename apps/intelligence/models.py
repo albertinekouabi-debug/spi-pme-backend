@@ -78,3 +78,43 @@ class Suggestion(models.Model):
 
     def __str__(self):
         return f"{self.titre} ({self.get_statut_display()})"
+
+
+import uuid  # noqa: E402
+
+from django.conf import settings  # noqa: E402
+
+
+class PropositionAction(models.Model):
+    """
+    Action métier PROPOSÉE par l'assistant et soumise à une CONFIRMATION HUMAINE explicite (Axe 5.5 / 6).
+
+    L'assistant n'écrit jamais dans la base : il ne fait que créer une proposition (données inertes). L'exécution n'a lieu que lorsque
+    l'utilisateur confirme, via le registre d'outils (`actions.py`), qui revérifie permissions, périmètre et règles métier AU MOMENT de la
+    confirmation, dans une transaction atomique, avec journalisation.
+    """
+
+    STATUTS = [("proposee", "Proposée"), ("executee", "Exécutée"), ("annulee", "Annulée"), ("expiree", "Expirée"), ("echec", "Échec")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    secteur = models.ForeignKey("core.Secteur", on_delete=models.PROTECT, related_name="propositions_actions")
+    auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="propositions_actions")
+    outil = models.CharField(max_length=40)
+    arguments = models.JSONField(default=dict)
+    resume = models.CharField(max_length=500)
+    sensible = models.BooleanField(default=False)
+    # Texte fourni avec la proposition : DONNÉE NON FIABLE, affichée à l'utilisateur, jamais interprétée ni exécutée.
+    justification = models.TextField(blank=True, default="")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="proposee")
+    cree_le = models.DateTimeField(auto_now_add=True)
+    expire_le = models.DateTimeField()
+    decide_le = models.DateTimeField(null=True, blank=True)
+    resultat = models.JSONField(null=True, blank=True)
+    erreur = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-cree_le"]
+        indexes = [models.Index(fields=["auteur", "statut", "expire_le"])]
+
+    def __str__(self):
+        return f"{self.outil} [{self.statut}] {self.resume[:40]}"

@@ -10,7 +10,8 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import HasRolePermission
 
 from .fuseau import aujourdhui_local, debut_du_jour
-from .models import Secteur
+from . import periodes, profils_sectoriels as profils
+from .models import ConfigurationSectorielle, Secteur
 from .perimetre import secteurs_autorises
 from .serializers import CloturePeriodeSerializer, ReouverturePeriodeSerializer, SecteurSerializer
 
@@ -77,26 +78,11 @@ class CloturerPeriodeView(_PeriodeSecteurBase):
         serializer.is_valid(raise_exception=True)
         nouvelle = serializer.validated_data["date_cloture"]
 
+        from rest_framework.throttling import BaseThrottle
+
         with db_transaction.atomic():
             secteur = self._secteur(request, pk)
-            if nouvelle > aujourdhui_local():
-                raise ValidationError({"date_cloture": "On ne peut pas clôturer une période future."})
-            if secteur.date_cloture and nouvelle <= secteur.date_cloture:
-                raise ValidationError({"date_cloture": (
-                    f"La période est déjà clôturée jusqu'au {secteur.date_cloture:%d/%m/%Y} : "
-                    "utiliser /rouvrir-periode pour reculer la clôture.")})
-            from apps.treasury.models import Transaction
-            brouillons = Transaction.objects.filter(
-                secteur=secteur, statut="brouillon",
-                date_transaction__lt=debut_du_jour(nouvelle + datetime.timedelta(days=1))).count()
-            if brouillons:
-                raise ValidationError({"date_cloture": (
-                    f"{brouillons} brouillon(s) datés jusqu'au {nouvelle:%d/%m/%Y} : "
-                    "les valider ou les supprimer avant de clôturer.")})
-            ancienne = secteur.date_cloture
-            secteur.date_cloture = nouvelle
-            secteur.save(update_fields=["date_cloture"])
-            self._journaliser("cloture_periode", request, secteur, ancienne, nouvelle)
+            periodes.cloturer_periode(secteur, nouvelle, request.user, BaseThrottle().get_ident(request))
         return Response(SecteurSerializer(secteur).data, status=status.HTTP_200_OK)
 
 
@@ -121,3 +107,52 @@ class RouvrirPeriodeView(_PeriodeSecteurBase):
             secteur.save(update_fields=["date_cloture"])
             self._journaliser("reouverture_periode", request, secteur, ancienne, nouvelle, motif)
         return Response(SecteurSerializer(secteur).data, status=status.HTTP_200_OK)
+
+
+class ProfilsSectorielsView(APIView):
+    """GET profils-sectoriels : profils disponibles (assistant de configuration initiale). Aucune donnée d'entreprise."""
+
+    def get(self, request):
+        return Response([{"code": c, "libelle": p["libelle"], "modules_retires": p.get("modules_retires", [])}
+                         for c, p in profils.PROFILS.items()])
+
+
+class ConfigurationSecteurView(_PeriodeSecteurBase):
+    """
+    GET  secteurs/{id}/configuration : configuration EFFECTIVE (socle + profil + personnalisation) — tout utilisateur du secteur.
+    PUT  secteurs/{id}/configuration : personnalise modules / indicateurs masqués / vocabulaire — droit `core.write`, journalisé.
+    """
+
+    required_permissions = {"GET": [], "PUT": ["core.write"]}
+
+    def get(self, request, pk):
+        secteur = self._secteur(request, pk)
+        return Response(profils.configuration_effective(secteur))
+
+    def put(self, request, pk):
+        if not isinstance(request.data, dict):
+            raise ValidationError({"detail": "objet JSON attendu."})
+        try:
+            modules, masques, libelles = profils.valider_personnalisation(request.data)
+        except ValueError as e:
+            raise ValidationError(e.args[0])
+        from apps.audit.services import enregistrer
+        from rest_framework.throttling import BaseThrottle
+
+        with db_transaction.atomic():
+            secteur = self._secteur(request, pk)
+            ligne, _ = ConfigurationSectorielle.objects.get_or_create(secteur=secteur)
+            avant = {"regles": ligne.regles, "libelles": ligne.libelles}
+            regles = dict(ligne.regles or {})
+            if modules is not None:
+                regles["modules"] = {**regles.get("modules", {}), **modules}
+            if masques is not None:
+                regles["kpis_masques"] = sorted(set(masques))
+            ligne.regles = regles
+            if libelles is not None:
+                ligne.libelles = {**(ligne.libelles or {}), **libelles}
+            ligne.save()
+            enregistrer(action="configuration_secteur", module="core", auteur=request.user, cible=secteur,
+                        details={"avant": avant, "apres": {"regles": ligne.regles, "libelles": ligne.libelles}},
+                        adresse_ip=BaseThrottle().get_ident(request))
+        return Response(profils.configuration_effective(secteur))
